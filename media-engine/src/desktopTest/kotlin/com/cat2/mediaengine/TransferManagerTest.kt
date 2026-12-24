@@ -18,6 +18,7 @@ import com.cat2.shared.repository.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -270,7 +271,7 @@ class TransferManagerTest {
         val data = mp4Bytes(50_000)
         val s = server(data)
         val (info, format) = sourceFor(s.url, data.size.toLong())
-        val firstEvent = kotlinx.coroutines.async(Dispatchers.Default) { withTimeout(20_000) { manager.events.first() } }
+        val firstEvent = async(Dispatchers.Default) { withTimeout(20_000) { manager.events.first() } }
         delay(100)
         manager.enqueue(info, format).getOrThrow()
         assertTrue(firstEvent.await() is TransferEvent.Completed)
