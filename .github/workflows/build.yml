@@ -1,66 +1,123 @@
-
 name: Build Cat2
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ["v*"]
+
+# Mínimo privilegio: el flujo solo necesita leer el repositorio (el trabajo "release" pide más permisos por separado).
+permissions:
+  contents: read
 
 jobs:
-  android:
+  checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Revisión estática del proyecto
+        run: |
+          python3 tools/static_check.py
+          python3 tools/deep_check.py
 
+  android-apk:
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
-
-      - uses: android-actions/setup-android@v3
-
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.6.0'
-
-      - name: Create Gradle Wrapper
-        run: gradle wrapper --gradle-version 9.6.0
-
-      - name: Configure Android SDK
-        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
-
-      - name: Build APK
-        run: ./gradlew :androidApp:assembleDebug
-
+          gradle-version: 9.6.0
+      - name: Preparar la firma de release (opcional, con secretos del repositorio)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CAT2_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CAT2_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CAT2_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.CAT2_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/cat2.keystore"
+            {
+              echo "CAT2_KEYSTORE=$RUNNER_TEMP/cat2.keystore"
+              echo "CAT2_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "CAT2_KEY_ALIAS=$KEY_ALIAS"
+              echo "CAT2_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          fi
+      # Primera puesta en marcha: si una prueba falla, el APK/EXE se genera igualmente y el fallo queda visible en el registro.
+      # Cuando las pruebas pasen, quita la línea `continue-on-error`.
+      - name: Pruebas de la lógica común
+        continue-on-error: true
+        run: gradle :shared:desktopTest :media-engine:desktopTest
+      - name: APK de depuración (instalable)
+        run: gradle :androidApp:assembleDebug
+      - name: APK de release firmado (solo si hay clave)
+        run: |
+          if [ -n "$CAT2_KEYSTORE" ]; then gradle :androidApp:assembleRelease; else echo "Sin clave de firma: se omite el release."; fi
+      - name: Reunir archivos y sumas de comprobación
+        run: |
+          VERSION="$(sed -n 's/^cat2.versionName=//p' gradle.properties)"
+          mkdir -p dist/android
+          cp androidApp/build/outputs/apk/debug/*.apk "dist/android/Cat2-${VERSION}-debug.apk"
+          if ls androidApp/build/outputs/apk/release/*.apk >/dev/null 2>&1 && [ -n "$CAT2_KEYSTORE" ]; then
+            cp androidApp/build/outputs/apk/release/*.apk "dist/android/Cat2-${VERSION}-release.apk"
+          fi
+          (cd dist/android && sha256sum *.apk > SHA256SUMS-android.txt && cat SHA256SUMS-android.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Cat2-Android-APK
-          path: androidApp/build/outputs/apk/debug/*.apk
+          name: cat2-android
+          path: dist/android/*
+          if-no-files-found: error
 
-  windows:
+  windows-installer:
+    needs: checks
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
-
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.6.0'
-
-      - name: Install WiX
-        run: choco install wixtoolset --version=3.14.1 -y
-
-      - name: Create Gradle Wrapper
-        run: gradle wrapper --gradle-version 9.6.0
-
-      - name: Build Windows EXE
-        run: .\gradlew.bat :composeApp:packageExe
-
+          gradle-version: 9.6.0
+      # Primera puesta en marcha: si una prueba falla, el APK/EXE se genera igualmente y el fallo queda visible en el registro.
+      # Cuando las pruebas pasen, quita la línea `continue-on-error`.
+      - name: Pruebas de la lógica común
+        continue-on-error: true
+        run: gradle :shared:desktopTest :media-engine:desktopTest
+      - name: Instalador EXE (requiere WiX Toolset 3.x, incluido en el runner)
+        run: gradle :composeApp:packageExe
+      - name: Reunir archivos y sumas de comprobación
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path gradle.properties -Pattern '^cat2.versionName=(.+)$').Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force dist\windows | Out-Null
+          Copy-Item composeApp\build\compose\binaries\main\exe\*.exe "dist\windows\Cat2-$version.exe"
+          Get-ChildItem dist\windows\*.exe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Set-Content dist\windows\SHA256SUMS-windows.txt
+          Get-Content dist\windows\SHA256SUMS-windows.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Cat2-Windows-EXE
-          path: composeApp/build/compose/binaries/main/exe/*.exe
+          name: cat2-windows
+          path: dist/windows/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android-apk, windows-installer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publicar la versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Cat2 $GITHUB_REF_NAME" --generate-notes dist/*
