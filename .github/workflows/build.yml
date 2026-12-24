@@ -1,0 +1,66 @@
+
+name: Build Cat2
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+
+      - name: Create Gradle Wrapper
+        run: gradle wrapper --gradle-version 9.6.0
+
+      - name: Configure Android SDK
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Build APK
+        run: ./gradlew :androidApp:assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cat2-Android-APK
+          path: androidApp/build/outputs/apk/debug/*.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+
+      - name: Install WiX
+        run: choco install wixtoolset --version=3.14.1 -y
+
+      - name: Create Gradle Wrapper
+        run: gradle wrapper --gradle-version 9.6.0
+
+      - name: Build Windows EXE
+        run: .\gradlew.bat :composeApp:packageExe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cat2-Windows-EXE
+          path: composeApp/build/compose/binaries/main/exe/*.exe
