@@ -23,7 +23,7 @@ kotlin {
             api(compose.ui)
             api(compose.animation)
             api(compose.material3)
-            implementation(libs.room.runtime)
+            api(libs.room.runtime)
             implementation(libs.sqlite.bundled)
         }
     }
