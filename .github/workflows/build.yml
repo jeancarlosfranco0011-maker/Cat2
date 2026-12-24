@@ -52,12 +52,26 @@ jobs:
       # Cuando las pruebas pasen, quita la línea `continue-on-error`.
       - name: Pruebas de la lógica común
         continue-on-error: true
-        run: gradle :shared:desktopTest :media-engine:desktopTest
+        shell: bash
+        run: gradle :shared:desktopTest :media-engine:desktopTest --continue 2>&1 | tee -a build.log
       - name: APK de depuración (instalable)
-        run: gradle :androidApp:assembleDebug
+        shell: bash
+        run: gradle :androidApp:assembleDebug --continue 2>&1 | tee -a build.log
       - name: APK de release firmado (solo si hay clave)
         run: |
           if [ -n "$CAT2_KEYSTORE" ]; then gradle :androidApp:assembleRelease; else echo "Sin clave de firma: se omite el release."; fi
+      - name: Mostrar el error de compilación
+        if: failure()
+        shell: bash
+        run: |
+          [ -f build.log ] || exit 0
+          errores="$( { grep -E '^e: ' build.log; grep -A12 '^\* What went wrong' build.log; } | head -60 )"
+          [ -n "$errores" ] || errores="$(tail -40 build.log)"
+          { echo '### Error de compilación'; echo '```'; echo "$errores"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          msg="${errores//'%'/'%25'}"
+          msg="${msg//$'\r'/}"
+          msg="${msg//$'\n'/'%0A'}"
+          echo "::error title=Error de compilación::$msg"
       - name: Reunir archivos y sumas de comprobación
         run: |
           VERSION="$(sed -n 's/^cat2.versionName=//p' gradle.properties)"
@@ -89,9 +103,23 @@ jobs:
       # Cuando las pruebas pasen, quita la línea `continue-on-error`.
       - name: Pruebas de la lógica común
         continue-on-error: true
-        run: gradle :shared:desktopTest :media-engine:desktopTest
+        shell: bash
+        run: gradle :shared:desktopTest :media-engine:desktopTest --continue 2>&1 | tee -a build.log
       - name: Instalador EXE (requiere WiX Toolset 3.x, incluido en el runner)
-        run: gradle :composeApp:packageExe
+        shell: bash
+        run: gradle :composeApp:packageExe --continue 2>&1 | tee -a build.log
+      - name: Mostrar el error de compilación
+        if: failure()
+        shell: bash
+        run: |
+          [ -f build.log ] || exit 0
+          errores="$( { grep -E '^e: ' build.log; grep -A12 '^\* What went wrong' build.log; } | head -60 )"
+          [ -n "$errores" ] || errores="$(tail -40 build.log)"
+          { echo '### Error de compilación'; echo '```'; echo "$errores"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          msg="${errores//'%'/'%25'}"
+          msg="${msg//$'\r'/}"
+          msg="${msg//$'\n'/'%0A'}"
+          echo "::error title=Error de compilación::$msg"
       - name: Reunir archivos y sumas de comprobación
         shell: pwsh
         run: |
