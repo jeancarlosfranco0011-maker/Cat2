@@ -39,7 +39,7 @@ fun buildAppDatabase(builder: RoomDatabase.Builder<AppDatabase>): AppDatabase =
 
 /** Fase 4: columnas para transferencias reales y verificación de archivos. No borra datos existentes. */
 val MIGRATION_1_2: Migration = object : Migration(1, 2) {
-    override fun migrate(connection: SQLiteConnection) {
+    override suspend fun migrate(connection: SQLiteConnection) {
         val textColumns = listOf("remoteUrl", "formatId", "formatLabel", "fileName", "licenseLabel", "authorization")
         textColumns.forEach { connection.execSQL("ALTER TABLE downloads ADD COLUMN $it TEXT NOT NULL DEFAULT ''") }
         connection.execSQL("ALTER TABLE downloads ADD COLUMN checksum TEXT")
@@ -51,7 +51,7 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
 
 /** Fase 5: reintentos automáticos y velocidad media en el historial. No borra datos existentes. */
 val MIGRATION_2_3: Migration = object : Migration(2, 3) {
-    override fun migrate(connection: SQLiteConnection) {
+    override suspend fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE downloads ADD COLUMN retryCount INTEGER NOT NULL DEFAULT 0")
         connection.execSQL("ALTER TABLE downloads ADD COLUMN nextRetryAt INTEGER NOT NULL DEFAULT 0")
         connection.execSQL("ALTER TABLE history ADD COLUMN avgSpeedBps INTEGER NOT NULL DEFAULT 0")
