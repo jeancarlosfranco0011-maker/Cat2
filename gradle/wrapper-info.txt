@@ -1,0 +1,3 @@
+El JAR del wrapper de Gradle no se incluye (no se pudo descargar sin red).
+Genéralo una vez con Gradle instalado:   gradle wrapper --gradle-version 9.6.0
+o abre el proyecto en Android Studio / IntelliJ IDEA, que lo crea automáticamente.

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marca de Cat2 (cabeza de gato + flecha de descarga). Misma geometría que branding/cat2-logo.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#55D9DC"
+        android:strokeColor="#55D9DC"
+        android:strokeWidth="4"
+        android:strokeLineJoin="round"
+        android:pathData="M24,60 L24,24 L40,36 L56,36 L72,24 L72,60 Q72,74 48,74 Q24,74 24,60 Z" />
+    <path
+        android:strokeColor="#101827"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M48,44 L48,62 M41,55 L48,62 L55,55" />
+</vector>
