@@ -1,0 +1,16 @@
+.gradle/
+build/
+.idea/
+*.iml
+local.properties
+captures/
+.kotlin/
+*.keystore
+*.jks
+
+# Resultados de las compilaciones finales
+dist/
+*.apk
+*.aab
+*.exe
+*.msi
